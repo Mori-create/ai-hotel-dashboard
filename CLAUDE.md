@@ -1,0 +1,57 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+@AGENTS.md
+
+## Workflow
+
+- Every change goes on a branch off up-to-date `main`, then a PR. `main` is protected: PR required, CI ("Lint, typecheck, build") must pass, no direct or force pushes. Squash-merge only.
+- Open the PR and fix CI failures, but never merge. The user merges.
+- PR bodies say what changed and how it was verified (commands run and what was checked in the running app).
+- Never commit `.env` and never print its values. Before pushing changes that touch config, grep the staged diff for secret values.
+
+## Verifying changes
+
+1. `npm run lint`, `npm run typecheck`, `npm run build`. Typecheck runs `next typegen` first because `PageProps`/`LayoutProps` route types are generated.
+2. Run the app and exercise what changed against the real Supabase DB, logging in as the demo accounts (see README; shared password is `SEED_DEMO_PASSWORD` in `.env`). Many bugs here only appear at runtime: prerender errors, `next start`-only auth failures.
+   - Scripted checks: run `next start` and log in through Auth.js's own endpoints with a cookie jar: `GET /api/auth/csrf`, then `POST /api/auth/callback/credentials` (form-encoded `csrfToken`, `email`, `password`). Confirm a `session-token` cookie was set; a redirect without an `error=` param alone doesn't prove success.
+3. No test suite yet. Add Vitest when analytics metrics land (step 5: occupancy/ADR/RevPAR) and for the forecast model (step 7). Add a Playwright smoke test for the booking flow.
+
+Hydration warnings mentioning `bis_skin_checked` come from the Bitdefender browser extension. They're not app bugs; don't suppress them.
+
+## Next.js 16 (Cache Components on)
+
+- `proxy.ts` is the middleware (Next 16 rename). It only does optimistic redirects from the JWT role.
+- `cacheComponents: true` makes `next build` fail if request-time data (cookies, `auth()`, DB queries, `new Date()`) is read outside `<Suspense>` in a prerenderable route. Patterns used here:
+  - Per-user areas (`/dashboard`, `/admin`) export `const instant = false` on both layout and page.
+  - Mostly-static pages stream the session-dependent part inside `<Suspense>` (see `app/page.tsx`, login form).
+- Every protected **page** calls `requireRole(...)` from `lib/auth-guards.ts` before querying, not just its layout. Layouts and pages render in parallel, so a layout check doesn't stop the page's queries.
+- The `react-hooks/purity` lint rule rejects `Date.now()`/`new Date()` in components. Put time-based queries in `lib/` data functions (e.g. `lib/platform-stats.ts`).
+- shadcn here is the `base-nova` style on `@base-ui/react` (not Radix): no `asChild`; style links with `buttonVariants()`.
+
+## Auth
+
+- `auth.config.ts` is DB-free (JWT strategy, callbacks that put `id` and `role` on the token). `proxy.ts` must import only this file; importing `auth.ts` would pull Prisma into the proxy.
+- `auth.ts` adds the Prisma adapter, credentials provider, and Google (enabled only when `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` are set).
+- `next start` outside Vercel needs `AUTH_TRUST_HOST=true`, or every auth request fails with `UntrustedHost`. `npm run dev` and Vercel don't need it.
+- Role landing pages: `homeFor()` in `lib/roles.ts`. Hotel visibility: `hotelAccessWhere()` in `lib/hotels.ts` (admins see all, others see hotels they're a `HotelMember` of; owners have a member row too).
+
+## Prisma 7 + Supabase
+
+- The client is generated to `lib/generated/prisma` (gitignored, regenerated on `postinstall`). Import from `@/lib/generated/prisma/client` or `.../enums`, never `@prisma/client`.
+- `DATABASE_URL` = transaction pooler (6543, `?pgbouncer=true`), used by the app (`lib/db.ts`). `DIRECT_URL` = session pooler (5432), used by the Prisma CLI and the seed via `prisma.config.ts`. Prisma 7 reads the URL from `prisma.config.ts`, not `schema.prisma`.
+- Some rules live only in migration SQL: the `BookingRoom_no_overlap` exclusion constraint (no overlapping active stays per room) and CHECK constraints on dates, ratings, prices and rate bounds. Never drop them.
+- For a migration with hand-written SQL: `npx prisma migrate dev --name x --create-only`, append the SQL, run `npx prisma migrate dev`, then confirm no drift with `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` (expect "empty migration").
+- Money is `Decimal(10,2)`; convert with `Number()` only for display. Stay dates are `@db.Date`, so build them as UTC midnight.
+- The `allowScripts` block in `package.json` whitelists install scripts for exact versions (prisma, @prisma/engines, esbuild). Update it when bumping those packages, or the engines won't install.
+- Deploy (Vercel): apply migrations with `npm run db:deploy` (uses `DIRECT_URL`); the build itself never touches the DB.
+
+## Seed
+
+`npm run db:seed` (~40s) upserts the admin and deletes and recreates only data owned by `@demo.example.com` accounts, so rerunning it is safe. All demo amounts are USD. The Midtown Loft hotel has a planted trend (wifi complaints rise in the last 90 days) for the AI review digest to find. Keep that when editing the seed.
+
+## Windows environment
+
+- Shells opened before Node was installed may not find `node`/`npm`. Prepend `C:\Program Files\nodejs` to `PATH` for the command.
+- `.claude/skills` and `.windsurf/skills` are junctions to `.agents/skills`. Only `.agents/` is committed.
