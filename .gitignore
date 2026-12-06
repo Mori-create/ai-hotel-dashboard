@@ -44,8 +44,14 @@ next-env.d.ts
 
 !.env.example
 
-# Agent skill folders: .claude/skills and .windsurf/skills are Windows junctions
-# that point at .agents/skills, so only the real copy is committed.
-/.claude/skills
+# Prisma agent skills: .claude/skills/prisma-* and .windsurf/skills are Windows
+# junctions that point at .agents/skills, so only the real copy is committed.
+# Project skills written for this repo (e.g. .claude/skills/verify) are committed.
+/.claude/skills/prisma-*
 /.windsurf
 .claude/settings.local.json
+
+# test output
+/playwright-report
+/test-results
+/blob-report

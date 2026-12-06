@@ -13,10 +13,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Verifying changes
 
-1. `npm run lint`, `npm run typecheck`, `npm run build`. Typecheck runs `next typegen` first because `PageProps`/`LayoutProps` route types are generated.
-2. Run the app and exercise what changed against the real Supabase DB, logging in as the demo accounts (see README; shared password is `SEED_DEMO_PASSWORD` in `.env`). Many bugs here only appear at runtime: prerender errors, `next start`-only auth failures.
-   - Scripted checks: run `next start` and log in through Auth.js's own endpoints with a cookie jar: `GET /api/auth/csrf`, then `POST /api/auth/callback/credentials` (form-encoded `csrfToken`, `email`, `password`). Confirm a `session-token` cookie was set; a redirect without an `error=` param alone doesn't prove success.
-3. No test suite yet. Add Vitest when analytics metrics land (step 5: occupancy/ADR/RevPAR) and for the forecast model (step 7). Add a Playwright smoke test for the booking flow.
+Use the `/verify` skill (`.claude/skills/verify`) before every commit or PR. In short:
+
+1. `npm run lint`, `npm run typecheck`, `npm test`. Typecheck runs `next typegen` first because `PageProps`/`LayoutProps` route types are generated.
+2. `npm run test:e2e`: Playwright against a production build on port 3100, using the seeded Supabase DB and `.env`. Not run in CI. Many bugs here only appear at runtime (prerender errors, `next start`-only auth failures, router behaviour), so don't skip it.
+3. Exercise whatever else changed in the running app. Extend `e2e/` for user-facing flows.
+
+- Unit tests sit next to the code (`lib/**/*.test.ts`) and must not need the DB. Add them for calculation logic: analytics metrics (step 5) and the forecast model (step 7).
+- Test real UI flows through the forms, not via Auth.js's REST endpoints. Server-action redirects behave differently from plain HTTP: a redirect to the current page is only a refresh, so the proxy's bounce never runs.
 
 Hydration warnings mentioning `bis_skin_checked` come from the Bitdefender browser extension. They're not app bugs; don't suppress them.
 

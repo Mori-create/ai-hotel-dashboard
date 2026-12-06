@@ -2,33 +2,35 @@
 
 import bcrypt from "bcryptjs";
 import { AuthError } from "next-auth";
+import { redirect } from "next/navigation";
 import { signIn, signOut } from "@/auth";
 import { db } from "@/lib/db";
+import { homeFor } from "@/lib/roles";
+import { safeRedirectPath } from "@/lib/safe-redirect";
 import { loginSchema, registerSchema } from "@/lib/validation/auth";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string[]> } | undefined;
-
-// After signing in we send people to /login; the proxy sees the new session
-// and forwards them to the home page for their role (admin vs. dashboard).
-function safeCallback(value: FormDataEntryValue | null) {
-  const url = typeof value === "string" ? value : "";
-  return url.startsWith("/") && !url.startsWith("//") ? url : "/login";
-}
 
 export async function loginAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const parsed = loginSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors };
 
   try {
-    await signIn("credentials", {
-      email: parsed.data.email,
-      password: parsed.data.password,
-      redirectTo: safeCallback(formData.get("callbackUrl")),
-    });
+    // redirect: false so we choose the destination below (signIn sets the cookie either way).
+    await signIn("credentials", { email: parsed.data.email, password: parsed.data.password, redirect: false });
   } catch (error) {
     if (error instanceof AuthError) return { error: "Incorrect email or password." };
-    throw error; // the success redirect is thrown too, so let it through
+    throw error;
   }
+
+  // Go straight to the requested page or the role's home. Redirecting back to
+  // /login and relying on the proxy to forward doesn't work from a server
+  // action: the router treats a redirect to the current page as a refresh.
+  const user = await db.user.findUnique({
+    where: { email: parsed.data.email.toLowerCase() },
+    select: { role: true },
+  });
+  redirect(safeRedirectPath(formData.get("callbackUrl"), homeFor(user?.role)));
 }
 
 export async function registerAction(_prev: FormState, formData: FormData): Promise<FormState> {
