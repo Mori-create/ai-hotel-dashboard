@@ -16,6 +16,7 @@ export async function getHotelSummaries(user: { id: string; role: Role }) {
     select: {
       id: true, name: true, city: true, country: true, status: true, starRating: true,
       _count: { select: { rooms: true } },
+      images: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], take: 1, select: { url: true, alt: true } },
     },
   });
   const ids = hotels.map((h) => h.id);
@@ -35,8 +36,9 @@ export async function getHotelSummaries(user: { id: string; role: Role }) {
   const ratingBy = new Map(ratings.map((r) => [r.hotelId, r]));
   const upcomingBy = new Map(upcoming.map((u) => [u.hotelId, u._count._all]));
 
-  return hotels.map((h) => ({
+  return hotels.map(({ images, ...h }) => ({
     ...h,
+    cover: images[0] ?? null,
     rooms: h._count.rooms,
     avgRating: ratingBy.get(h.id)?._avg.rating ?? null,
     reviewCount: ratingBy.get(h.id)?._count._all ?? 0,
