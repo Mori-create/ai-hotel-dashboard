@@ -39,5 +39,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # Browser tests (npm run test:e2e) need the seeded database, so they run locally.
+      - name: Unit tests
+        run: npm test
+
       - name: Build
         run: npm run build

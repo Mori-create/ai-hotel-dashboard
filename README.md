@@ -64,7 +64,8 @@ The seed is re-runnable: it only deletes and recreates data belonging to `@demo.
 |---|---|
 | `npm run dev` | Dev server |
 | `npm run build` / `npm start` | Production build / server |
-| `npm run lint` · `npm run typecheck` | Checks (also run in CI on every push and pull request) |
+| `npm run lint` · `npm run typecheck` · `npm test` | Lint, types and unit tests (Vitest). All run in CI on every push and pull request |
+| `npm run test:e2e` | Browser tests (Playwright) against a production build. Needs a seeded database and `.env`, so local only. First run: `npx playwright install chromium` |
 | `npm run db:migrate` | Create + apply a migration after editing `prisma/schema.prisma` |
 | `npm run db:deploy` | Apply existing migrations (fresh database, CI, production) |
 | `npm run db:seed` | Seed admin + demo data |
