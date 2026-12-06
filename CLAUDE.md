@@ -4,6 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 @AGENTS.md
 
+## Current status (update at the end of each step)
+
+- **Done and merged:** step 1 (auth and roles), step 2 (full schema and demo seed), PR #1 (this file), PR #2 (Vitest + Playwright tests, `/verify` skill, login-redirect and font fixes). `main` is clean. See README for the step list.
+- **Next:** step 3, listings management (hotels, room types, rate plans, photos, rate/availability calendar). **Not started.** Wait for the user to say go before starting it.
+- **Known, intentionally not fixed:** `npm audit` reports 3 high findings, all from `effect` inside the dev-only `prisma` CLI. The suggested fix downgrades to Prisma 6, so don't apply it; wait for an upstream Prisma release.
+- **Claude Code plugins** (enabled at local scope for this project): `frontend-design`, `playwright`, `skill-creator`. If the Playwright MCP server fails to connect ("Connection closed"), Claude Code was probably started before Node was on PATH: restart Claude Code. That's separate from the repo's own `npm run test:e2e`.
+
 ## Workflow
 
 - Every change goes on a branch off up-to-date `main`, then a PR. `main` is protected: PR required, CI ("Lint, typecheck, build") must pass, no direct or force pushes. Squash-merge only.
