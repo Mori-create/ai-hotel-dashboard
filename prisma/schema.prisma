@@ -1,0 +1,528 @@
+// Hotel Dashboard schema.
+// Money is Decimal(10,2); stay dates are calendar dates (@db.Date, no time zone).
+// Some rules Prisma can't express live in raw SQL in the migrations:
+//   - no double-booking of a physical room (exclusion constraint on BookingRoom)
+//   - checkOut > checkIn, ratings 1-5 (check constraints)
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Users & access ─────────────────────────────
+
+enum Role {
+  ADMIN // platform administrator
+  OWNER // lists and manages hotels
+  STAFF // works at one or more hotels
+  GUEST // books stays
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String? // null for users who only sign in with Google
+  role          Role      @default(GUEST)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  ownedHotels   Hotel[]        @relation("HotelOwner")
+  memberships   HotelMember[]
+  guestProfile  Guest?
+  auditLogs     AuditLog[]
+  notifications Notification[]
+}
+
+enum HotelMemberRole {
+  OWNER
+  MANAGER
+  FRONT_DESK
+}
+
+/// Who can work on a hotel. Owners get a row too, so access checks have one source.
+model HotelMember {
+  id        String          @id @default(cuid())
+  userId    String
+  hotelId   String
+  role      HotelMemberRole
+  createdAt DateTime        @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hotel Hotel @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, hotelId])
+  @@index([hotelId])
+}
+
+// ───────────────────────────── Listings ─────────────────────────────
+
+enum HotelStatus {
+  DRAFT
+  PENDING_REVIEW
+  ACTIVE
+  SUSPENDED
+}
+
+model Hotel {
+  id           String      @id @default(cuid())
+  ownerId      String
+  name         String
+  slug         String      @unique
+  description  String?
+  starRating   Int?
+  address      String
+  city         String
+  country      String // ISO 3166-1 alpha-2, e.g. "AU"
+  latitude     Decimal?    @db.Decimal(9, 6)
+  longitude    Decimal?    @db.Decimal(9, 6)
+  timezone     String // IANA, e.g. "Australia/Sydney"
+  currency     String      @default("USD") @db.Char(3)
+  checkInTime  String      @default("15:00")
+  checkOutTime String      @default("11:00")
+  status       HotelStatus @default(DRAFT)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  owner     User           @relation("HotelOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  members   HotelMember[]
+  images    HotelImage[]
+  amenities HotelAmenity[]
+  roomTypes RoomType[]
+  rooms     Room[]
+  bookings  Booking[]
+  reviews   Review[]
+  digests   ReviewDigest[]
+  forecasts Forecast[]
+  auditLogs AuditLog[]
+
+  @@index([ownerId])
+  @@index([status])
+  @@index([city])
+}
+
+model HotelImage {
+  id        String   @id @default(cuid())
+  hotelId   String
+  url       String
+  alt       String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  hotel Hotel @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+
+  @@index([hotelId, sortOrder])
+}
+
+model Amenity {
+  id       String  @id @default(cuid())
+  name     String  @unique
+  category String // e.g. "general", "room", "wellness"
+  icon     String? // lucide icon name
+
+  hotels    HotelAmenity[]
+  roomTypes RoomTypeAmenity[]
+}
+
+model HotelAmenity {
+  hotelId   String
+  amenityId String
+
+  hotel   Hotel   @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  amenity Amenity @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+
+  @@id([hotelId, amenityId])
+}
+
+model RoomType {
+  id          String   @id @default(cuid())
+  hotelId     String
+  name        String
+  description String?
+  maxGuests   Int
+  bedConfig   String // e.g. "1 King", "2 Queen"
+  sizeSqm     Int?
+  baseRate    Decimal  @db.Decimal(10, 2)
+  /// Bounds for suggested (forecast) pricing.
+  minRate     Decimal  @db.Decimal(10, 2)
+  maxRate     Decimal  @db.Decimal(10, 2)
+  totalUnits  Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  hotel        Hotel             @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  rooms        Room[]
+  ratePlans    RatePlan[]
+  dailyRates   DailyRate[]
+  bookingRooms BookingRoom[]
+  amenities    RoomTypeAmenity[]
+  forecasts    Forecast[]
+
+  @@unique([hotelId, name])
+}
+
+model RoomTypeAmenity {
+  roomTypeId String
+  amenityId  String
+
+  roomType RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Cascade)
+  amenity  Amenity  @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+
+  @@id([roomTypeId, amenityId])
+}
+
+enum RoomStatus {
+  AVAILABLE
+  OCCUPIED
+  MAINTENANCE
+}
+
+/// A physical room. Bookings are sold by room type and assigned to a Room.
+model Room {
+  id         String     @id @default(cuid())
+  hotelId    String
+  roomTypeId String
+  number     String
+  floor      Int?
+  status     RoomStatus @default(AVAILABLE)
+
+  hotel        Hotel         @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  roomType     RoomType      @relation(fields: [roomTypeId], references: [id], onDelete: Cascade)
+  bookingRooms BookingRoom[]
+
+  @@unique([hotelId, number])
+  @@index([roomTypeId])
+}
+
+enum MealPlan {
+  ROOM_ONLY
+  BREAKFAST
+  HALF_BOARD
+  FULL_BOARD
+}
+
+model RatePlan {
+  id               String   @id @default(cuid())
+  roomTypeId       String
+  name             String // e.g. "Flexible", "Non-refundable"
+  description      String?
+  refundable       Boolean  @default(true)
+  /// Free cancellation up to this many days before check-in (null = no free cancellation).
+  cancellationDays Int?
+  mealPlan         MealPlan @default(ROOM_ONLY)
+  /// Multiplier applied to the day's price, e.g. 0.9 for 10% off.
+  priceModifier    Decimal  @default(1) @db.Decimal(5, 4)
+  active           Boolean  @default(true)
+
+  roomType RoomType  @relation(fields: [roomTypeId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@unique([roomTypeId, name])
+}
+
+/// Price and sellable inventory per room type per night.
+model DailyRate {
+  id             String   @id @default(cuid())
+  roomTypeId     String
+  date           DateTime @db.Date
+  price          Decimal  @db.Decimal(10, 2)
+  unitsAvailable Int
+  minStay        Int      @default(1)
+  closed         Boolean  @default(false)
+  updatedAt      DateTime @updatedAt
+
+  roomType RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([roomTypeId, date])
+}
+
+// ───────────────────────────── Bookings ─────────────────────────────
+
+/// Whoever the booking is for. Guests can book without a user account.
+model Guest {
+  id        String   @id @default(cuid())
+  userId    String?  @unique
+  firstName String
+  lastName  String
+  email     String
+  phone     String?
+  country   String? // ISO 3166-1 alpha-2
+  createdAt DateTime @default(now())
+
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  bookings Booking[]
+  reviews  Review[]
+
+  @@index([email])
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CHECKED_IN
+  CHECKED_OUT
+  CANCELLED
+  NO_SHOW
+}
+
+enum BookingSource {
+  DIRECT
+  OTA
+  WALK_IN
+}
+
+model Booking {
+  id              String        @id @default(cuid())
+  code            String        @unique // human-readable, e.g. "HB-7K3M9Q"
+  hotelId         String
+  guestId         String
+  ratePlanId      String
+  checkIn         DateTime      @db.Date
+  checkOut        DateTime      @db.Date
+  adults          Int           @default(1)
+  children        Int           @default(0)
+  status          BookingStatus @default(PENDING)
+  source          BookingSource @default(DIRECT)
+  totalAmount     Decimal       @db.Decimal(10, 2)
+  currency        String        @db.Char(3)
+  specialRequests String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  cancelledAt     DateTime?
+
+  hotel    Hotel         @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  guest    Guest         @relation(fields: [guestId], references: [id], onDelete: Restrict)
+  ratePlan RatePlan      @relation(fields: [ratePlanId], references: [id], onDelete: Restrict)
+  rooms    BookingRoom[]
+  payments Payment[]
+  review   Review?
+
+  @@index([hotelId, checkIn])
+  @@index([hotelId, checkOut])
+  @@index([hotelId, status])
+  @@index([hotelId, createdAt])
+  @@index([guestId])
+}
+
+/// One room within a booking. checkIn/checkOut are copied from the booking so
+/// the database can reject overlapping stays in the same physical room;
+/// `active` is cleared when the booking is cancelled or a no-show, freeing the room.
+model BookingRoom {
+  id          String   @id @default(cuid())
+  bookingId   String
+  roomTypeId  String
+  roomId      String? // null until a room is assigned
+  checkIn     DateTime @db.Date
+  checkOut    DateTime @db.Date
+  nightlyRate Decimal  @db.Decimal(10, 2)
+  active      Boolean  @default(true)
+
+  booking  Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  roomType RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Restrict)
+  room     Room?    @relation(fields: [roomId], references: [id], onDelete: SetNull)
+
+  @@index([bookingId])
+  @@index([roomTypeId, checkIn])
+  @@index([roomId])
+}
+
+enum PaymentMethod {
+  CARD
+  CASH
+  BANK_TRANSFER
+  OTA_COLLECT // the OTA took payment and pays the hotel out
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REFUNDED
+  FAILED
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  bookingId   String
+  amount      Decimal       @db.Decimal(10, 2)
+  currency    String        @db.Char(3)
+  method      PaymentMethod
+  status      PaymentStatus @default(PENDING)
+  providerRef String?
+  paidAt      DateTime?
+  createdAt   DateTime      @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@index([status])
+}
+
+// ───────────────────────────── Reviews & AI ─────────────────────────────
+
+/// One review per completed booking, so every review is from a verified stay.
+model Review {
+  id          String    @id @default(cuid())
+  bookingId   String    @unique
+  hotelId     String
+  guestId     String
+  rating      Int // 1-5 overall
+  cleanliness Int?
+  service     Int?
+  location    Int?
+  value       Int?
+  title       String?
+  body        String
+  response    String? // the hotel's public reply
+  respondedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  booking  Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  hotel    Hotel           @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  guest    Guest           @relation(fields: [guestId], references: [id], onDelete: Restrict)
+  analysis ReviewAnalysis?
+
+  @@index([hotelId, createdAt])
+  @@index([hotelId, rating])
+}
+
+enum Sentiment {
+  POSITIVE
+  NEUTRAL
+  NEGATIVE
+}
+
+/// Claude's reading of a single review (filled in step 6).
+model ReviewAnalysis {
+  id            String    @id @default(cuid())
+  reviewId      String    @unique
+  sentiment     Sentiment
+  score         Float // -1 (very negative) .. 1 (very positive)
+  topics        String[] // e.g. ["wifi", "breakfast"]
+  complaintFlag Boolean   @default(false)
+  summary       String
+  model         String
+  analyzedAt    DateTime  @default(now())
+
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@index([sentiment])
+}
+
+/// Periodic AI summary of a hotel's recent reviews (filled in step 6).
+model ReviewDigest {
+  id          String   @id @default(cuid())
+  hotelId     String
+  periodStart DateTime @db.Date
+  periodEnd   DateTime @db.Date
+  reviewCount Int
+  summary     String
+  strengths   Json // [{ topic, detail }]
+  issues      Json // [{ topic, detail, mentions }]
+  model       String
+  createdAt   DateTime @default(now())
+
+  hotel Hotel @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+
+  @@index([hotelId, createdAt])
+}
+
+/// Latest demand forecast per room type per night (filled in step 7).
+model Forecast {
+  id                 String   @id @default(cuid())
+  hotelId            String
+  roomTypeId         String
+  date               DateTime @db.Date
+  predictedOccupancy Float // 0..1
+  predictedDemand    Float? // expected room-nights requested
+  suggestedRate      Decimal  @db.Decimal(10, 2)
+  confidenceLow      Float
+  confidenceHigh     Float
+  modelVersion       String
+  generatedAt        DateTime @default(now())
+
+  hotel    Hotel    @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  roomType RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([roomTypeId, date])
+  @@index([hotelId, date])
+}
+
+// ───────────────────────────── Ops ─────────────────────────────
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  hotelId   String?
+  entity    String // e.g. "Booking"
+  entityId  String
+  action    String // e.g. "status_changed"
+  diff      Json?
+  createdAt DateTime @default(now())
+
+  actor User?  @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  hotel Hotel? @relation(fields: [hotelId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@index([hotelId, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String // e.g. "booking.created", "review.negative"
+  payload   Json
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+// ───────────────────────────── Auth.js (@auth/prisma-adapter) ─────────────────────────────
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
+}
