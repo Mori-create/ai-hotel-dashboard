@@ -10,7 +10,7 @@ A multi-hotel platform dashboard. Hotel owners list properties and manage rooms,
 |---|---|---|
 | 1 | Setup, logins and roles | ✅ |
 | 2 | Full database schema + demo data | ✅ |
-| 3 | Listings management (hotels, room types, rate plans, photos, rate calendar) | ⏳ |
+| 3 | Listings management (hotels, room types, rate plans, photos, rate calendar) | ✅ |
 | 4 | Bookings (list, detail, create/modify/cancel, room assignment) | |
 | 5 | Analytics (occupancy, ADR, RevPAR, revenue) | |
 | 6 | Reviews + AI sentiment (Claude) | |
@@ -40,6 +40,8 @@ npm run dev                 # http://localhost:3000
 | `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | Optional. Enables "Continue with Google". |
 | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | The platform admin the seed creates. |
 | `SEED_DEMO_PASSWORD` | Shared password for the demo accounts. |
+| `SUPABASE_URL` | Supabase project URL (Project Settings → Data API). For hotel photos. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase `service_role` or secret key (Project Settings → API Keys). Server-only; the `hotel-photos` bucket is created on first upload. |
 
 Paste the database password into the URLs **without** the `[ ]` from Supabase's `[YOUR-PASSWORD]` placeholder.
 
@@ -76,6 +78,9 @@ The seed is re-runnable: it only deletes and recreates data belonging to `@demo.
 ```
 app/(auth)/            login, register, auth server actions
 app/(owner)/dashboard/ owner & staff area
+  hotels/[hotelId]/    one hotel: profile, rooms & rates, calendar, photos
+  hotels/actions/      server actions for listings (each re-checks hotel access)
+components/forms.tsx   ActionForm/Field: server-action forms that keep input on errors
 app/(admin)/admin/     platform admin area
 app/api/auth/          Auth.js route handler
 auth.ts, auth.config.ts  Auth.js setup (auth.config.ts is DB-free, used by proxy.ts)
@@ -96,4 +101,5 @@ Some rules can't be expressed in `schema.prisma`, so they live in the migration 
 ## Notes
 
 - Protected pages check the user's role on the server as well as in `proxy.ts`, because layouts and pages render in parallel.
+- Who can change a listing: admins, and the hotel's owners and managers. Front desk staff see it read-only. Only owners (and admins) can submit a draft for review or delete it.
 - The Bitdefender browser extension adds `bis_skin_checked` attributes that cause a harmless hydration warning in development.

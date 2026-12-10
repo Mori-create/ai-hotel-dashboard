@@ -6,8 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current status (update at the end of each step)
 
-- **Done and merged:** step 1 (auth and roles), step 2 (full schema and demo seed), PR #1 (this file), PR #2 (Vitest + Playwright tests, `/verify` skill, login-redirect and font fixes). `main` is clean. See README for the step list.
-- **Next:** step 3, listings management (hotels, room types, rate plans, photos, rate/availability calendar). **Not started.** Wait for the user to say go before starting it.
+- **Done and merged:** step 1 (auth and roles), step 2 (full schema and demo seed), PR #1 (this file), PR #2 (Vitest + Playwright tests, `/verify` skill, login-redirect and font fixes), PR #3 (this status section). See README for the step list.
+- **In review:** step 3, listings management (branch `feat/listings-management`): hotel create/edit/submit/delete, room types with physical rooms, rate plans, rate/availability calendar with bulk edit, photos in Supabase Storage.
+- **Next:** step 4, bookings. Wait for the user to say go before starting it.
+- **Photos need `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`** in `.env`; without them the photos page says storage isn't set up and the photo e2e test is skipped.
+- **Known limit:** photo uploads go through a server action (32 MB limit in `next.config.ts`). Vercel caps request bodies at about 4.5 MB, so before deploying, switch to signed direct-to-Supabase uploads (`createSignedUploadUrl`).
 - **Known, intentionally not fixed:** `npm audit` reports 3 high findings, all from `effect` inside the dev-only `prisma` CLI. The suggested fix downgrades to Prisma 6, so don't apply it; wait for an upstream Prisma release.
 - **Claude Code plugins** (enabled at local scope for this project): `frontend-design`, `playwright`, `skill-creator`. If the Playwright MCP server fails to connect ("Connection closed"), Claude Code was probably started before Node was on PATH: restart Claude Code. That's separate from the repo's own `npm run test:e2e`.
 
@@ -39,6 +42,11 @@ Hydration warnings mentioning `bis_skin_checked` come from the Bitdefender brows
   - Mostly-static pages stream the session-dependent part inside `<Suspense>` (see `app/page.tsx`, login form).
 - Every protected **page** calls `requireRole(...)` from `lib/auth-guards.ts` before querying, not just its layout. Layouts and pages render in parallel, so a layout check doesn't stop the page's queries.
 - The `react-hooks/purity` lint rule rejects `Date.now()`/`new Date()` in components. Put time-based queries in `lib/` data functions (e.g. `lib/platform-stats.ts`).
+- Forms posting to server actions use `ActionForm`/`Field` from `components/forms.tsx`. It submits via `onSubmit` + `startTransition` because React resets uncontrolled `<form action>` forms after every action, which wipes what the user typed when validation fails.
+- Hotel pages use `getHotelAccess(hotelId)` (404 if the user can't see the hotel); server actions use `getHotelEditAccess(hotelId)` and must also check that any child id (room type, room, rate plan, photo) belongs to that hotel.
+- `notFound()` in a streamed page keeps HTTP status 200 (the shell has already been sent), so e2e tests check the not-found text, not the status.
+- Next keeps the previous page mounted but hidden for back/forward. In Playwright, assert absence with `toBeHidden()` or `filter({ visible: true })`, not `toHaveCount(0)`, right after a navigation.
+- Room types own `totalUnits` = number of physical `Room` rows. Adding/removing rooms adjusts `DailyRate.unitsAvailable` for nights from today; bookings (step 4) must decrement it too.
 - shadcn here is the `base-nova` style on `@base-ui/react` (not Radix): no `asChild`; style links with `buttonVariants()`.
 
 ## Auth
