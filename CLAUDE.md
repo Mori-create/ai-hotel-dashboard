@@ -70,6 +70,8 @@ Hydration warnings mentioning `bis_skin_checked` come from the Bitdefender brows
 
 `npm run db:seed` (~40s) upserts the admin and deletes and recreates only data owned by `@demo.example.com` accounts, so rerunning it is safe. All demo amounts are USD. The Midtown Loft hotel has a planted trend (wifi complaints rise in the last 90 days) for the AI review digest to find. Keep that when editing the seed.
 
+Demo hotel photos come from `prisma/seed/photos/<hotel key>/` (see the README there) and are uploaded to `demo/<slug>/` in the `hotel-photos` bucket. That step is skipped without the Supabase keys. The seed can't import `lib/storage.ts` (`server-only` throws in plain Node), so shared storage code lives in `lib/storage-core.ts`.
+
 ## Windows environment
 
 - Shells opened before Node was installed may not find `node`/`npm`. Prepend `C:\Program Files\nodejs` to `PATH` for the command.

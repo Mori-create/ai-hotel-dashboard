@@ -58,7 +58,7 @@ After seeding, these log in with `SEED_DEMO_PASSWORD`:
 | `aisha@demo.example.com` | Staff (front desk) | Midtown Loft Hotel |
 | `guest@demo.example.com` | Guest | — |
 
-The seed is re-runnable: it only deletes and recreates data belonging to `@demo.example.com` accounts. Demo amounts are all in USD.
+The seed is re-runnable: it only deletes and recreates data belonging to `@demo.example.com` accounts. Demo amounts are all in USD. Hotel photos are uploaded from `prisma/seed/photos/` when the Supabase keys are set (see the README in that folder).
 
 ## Scripts
 

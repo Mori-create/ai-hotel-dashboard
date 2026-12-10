@@ -11,6 +11,16 @@ export const PHOTO_TYPES = {
 } as const;
 export type PhotoType = keyof typeof PHOTO_TYPES;
 
+/** "01-pool-at-sunset.jpg" → "Pool at sunset": drops a leading number and the extension. */
+export function altFromFileName(fileName: string) {
+  const words = fileName
+    .replace(/\.[^.]+$/, "")
+    .replace(/^\d+[-_ ]*/, "")
+    .replace(/[-_]+/g, " ")
+    .trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : "";
+}
+
 /**
  * Works out the image type from the file's first bytes, so a renamed file
  * can't pass as an image. Returns null for anything that isn't JPEG, PNG or WebP.

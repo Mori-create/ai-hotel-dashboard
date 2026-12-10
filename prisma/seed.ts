@@ -8,6 +8,7 @@ import {
   AMENITIES, COUNTRIES, DEMO_DOMAIN, FIRST_NAMES, GUEST_USERS, HOTELS, LAST_NAMES, OWNERS, PHRASES,
   RATE_PLANS, RESPONSES, STAFF, TITLES, type HotelDef, type Topic,
 } from "./seed/data";
+import { seedHotelPhotos } from "./seed/photos";
 import { createRandom, type Random } from "./seed/random";
 
 // Seeds the platform admin plus a demo dataset: 3 owners, 2 staff, 6 hotels
@@ -410,6 +411,7 @@ async function main() {
   await seedAdmin();
   await removeDemoData();
   await seedDemo();
+  await seedHotelPhotos(db, HOTELS);
   console.log(`Done in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 }
 
