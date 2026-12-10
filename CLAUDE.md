@@ -6,9 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current status (update at the end of each step)
 
-- **Done and merged:** step 1 (auth and roles), step 2 (full schema and demo seed), PR #1 (this file), PR #2 (Vitest + Playwright tests, `/verify` skill, login-redirect and font fixes), PR #3 (this status section). See README for the step list.
-- **In review:** step 3, listings management (branch `feat/listings-management`): hotel create/edit/submit/delete, room types with physical rooms, rate plans, rate/availability calendar with bulk edit, photos in Supabase Storage.
-- **Next:** step 4, bookings. Wait for the user to say go before starting it.
+- **Done and merged:** step 1 (auth and roles), step 2 (full schema and demo seed), step 3 (listings management, PR #4), PR #1 (this file), PR #2 (Vitest + Playwright tests, `/verify` skill, login-redirect and font fixes), PR #3 (this status section). See README for the step list.
+- **In review:** PR #5 (`feat/seed-photos`, seed uploads demo hotel photos; the user will add the image files to it). Step 4, bookings (branch `feat/bookings`): bookings list with views/search, create (multi-room), change dates/guests, confirm/check in/check out/cancel/no-show, room assignment, payments, history.
+- **Next:** step 5, analytics. Wait for the user to say go before starting it.
 - **Photos need `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`** in `.env`; without them the photos page says storage isn't set up and the photo e2e test is skipped.
 - **Known limit:** photo uploads go through a server action (32 MB limit in `next.config.ts`). Vercel caps request bodies at about 4.5 MB, so before deploying, switch to signed direct-to-Supabase uploads (`createSignedUploadUrl`).
 - **Known, intentionally not fixed:** `npm audit` reports 3 high findings, all from `effect` inside the dev-only `prisma` CLI. The suggested fix downgrades to Prisma 6, so don't apply it; wait for an upstream Prisma release.
@@ -47,6 +47,10 @@ Hydration warnings mentioning `bis_skin_checked` come from the Bitdefender brows
 - `notFound()` in a streamed page keeps HTTP status 200 (the shell has already been sent), so e2e tests check the not-found text, not the status.
 - Next keeps the previous page mounted but hidden for back/forward. In Playwright, assert absence with `toBeHidden()` or `filter({ visible: true })`, not `toHaveCount(0)`, right after a navigation.
 - Room types own `totalUnits` = number of physical `Room` rows. Adding/removing rooms adjusts `DailyRate.unitsAvailable` for nights from today; bookings (step 4) must decrement it too.
+- Bookings: pure rules (status transitions, pricing, availability, cancellation terms) are in `lib/bookings.ts`; queries in `lib/booking-data.ts`; actions in `app/(owner)/dashboard/hotels/actions/bookings.ts`. Booking actions use `getHotelDeskAccess` (front desk staff can work bookings but not edit the listing).
+- Invariant: `DailyRate.unitsAvailable` = rooms of the type − active `BookingRoom`s that night. Creating or redating a booking takes units with a conditional `updateMany` (`unitsAvailable >= n`, not closed) in the same transaction, so concurrent bookings can't oversell; cancel and no-show give them back. Anything else that adds or removes active stays must keep this.
+- Booking "today" is the hotel's local date (`todayIn(hotel.timezone)`), not UTC: check-in, no-show and the arrivals/departures views depend on it.
+- Next keeps the previous page mounted (hidden), so two pages using the same input `id` can make a `<label>` point at the hidden one. Give fields on pages that link to each other distinct ids (e.g. `booking-checkIn`).
 - shadcn here is the `base-nova` style on `@base-ui/react` (not Radix): no `asChild`; style links with `buttonVariants()`.
 
 ## Auth

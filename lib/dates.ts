@@ -40,3 +40,26 @@ export function expandDates(from: Date, to: Date, weekdays: readonly number[]) {
   }
   return dates;
 }
+
+const localDateFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Today's calendar date in a time zone (e.g. a hotel's), as UTC midnight. Late
+ * evening in Sydney is already tomorrow there, even if it's still today in UTC.
+ */
+export function todayIn(timeZone: string, now = new Date()) {
+  let f = localDateFormatters.get(timeZone);
+  if (!f) {
+    // en-CA formats dates as YYYY-MM-DD.
+    f = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    localDateFormatters.set(timeZone, f);
+  }
+  return parseIsoDate(f.format(now)) ?? utcToday(now);
+}
+
+/** Each night of a stay: checkIn up to, not including, checkOut. */
+export function stayNights(checkIn: Date, checkOut: Date) {
+  const nights: Date[] = [];
+  for (let d = checkIn; d < checkOut; d = addDays(d, 1)) nights.push(d);
+  return nights;
+}

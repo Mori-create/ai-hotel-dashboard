@@ -11,7 +11,7 @@ A multi-hotel platform dashboard. Hotel owners list properties and manage rooms,
 | 1 | Setup, logins and roles | ✅ |
 | 2 | Full database schema + demo data | ✅ |
 | 3 | Listings management (hotels, room types, rate plans, photos, rate calendar) | ✅ |
-| 4 | Bookings (list, detail, create/modify/cancel, room assignment) | |
+| 4 | Bookings (list, detail, create/modify/cancel, room assignment) | ✅ |
 | 5 | Analytics (occupancy, ADR, RevPAR, revenue) | |
 | 6 | Reviews + AI sentiment (Claude) | |
 | 7 | Demand forecasting + suggested pricing | |

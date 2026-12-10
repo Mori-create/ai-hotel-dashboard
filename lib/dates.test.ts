@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, daysBetween, expandDates, parseIsoDate, toIsoDate, utcToday } from "./dates";
+import { addDays, daysBetween, expandDates, parseIsoDate, stayNights, toIsoDate, todayIn, utcToday } from "./dates";
 
 describe("utcToday", () => {
   it("drops the time of day", () => {
@@ -40,5 +40,25 @@ describe("addDays / daysBetween", () => {
     const d = parseIsoDate("2026-12-30")!;
     expect(toIsoDate(addDays(d, 3))).toBe("2027-01-02");
     expect(daysBetween(d, addDays(d, 3))).toBe(3);
+  });
+});
+
+describe("todayIn", () => {
+  const now = new Date("2026-12-11T20:30:00Z");
+  it("uses the local date in the time zone", () => {
+    expect(toIsoDate(todayIn("Australia/Sydney", now))).toBe("2026-12-12");
+    expect(toIsoDate(todayIn("America/New_York", now))).toBe("2026-12-11");
+    expect(toIsoDate(todayIn("UTC", now))).toBe("2026-12-11");
+  });
+});
+
+describe("stayNights", () => {
+  it("lists each night, not the checkout day", () => {
+    const nights = stayNights(parseIsoDate("2026-12-30")!, parseIsoDate("2027-01-02")!);
+    expect(nights.map(toIsoDate)).toEqual(["2026-12-30", "2026-12-31", "2027-01-01"]);
+  });
+  it("is empty when checkout isn't after check-in", () => {
+    const d = parseIsoDate("2026-12-30")!;
+    expect(stayNights(d, d)).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { DEMO_PASSWORD, logIn } from "./helpers";
+import { createHotel, DEMO_PASSWORD, logIn } from "./helpers";
 
 test.skip(!DEMO_PASSWORD, "Needs a seeded database and SEED_* values in .env");
 
@@ -19,23 +19,6 @@ test.afterAll(async () => {
   );
   await db.end();
 });
-
-async function createHotel(page: Page, name: string) {
-  await page.goto("/dashboard");
-  await page.getByRole("link", { name: "List a hotel" }).click();
-  await page.getByLabel("Hotel name").fill(name);
-  await page.getByLabel("Street address").fill("1 Test Street");
-  await page.getByLabel("City").fill("Sydney");
-  await page.getByLabel("Country code").fill("au");
-  await page.getByLabel("Time zone").selectOption("Australia/Sydney");
-  await page.getByLabel("Free Wi-Fi").check();
-  await page.getByRole("button", { name: "Create hotel" }).click();
-  // Lands on the (empty) rooms tab of the new draft hotel.
-  await expect(page).toHaveURL(/\/dashboard\/hotels\/[^/]+\/rooms$/);
-  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
-  await expect(page.getByText("Draft", { exact: true })).toBeVisible();
-  return page.url().replace(/\/rooms$/, "");
-}
 
 test.describe("an owner lists a new hotel", () => {
   test.describe.configure({ mode: "serial" });

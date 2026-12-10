@@ -9,6 +9,7 @@ export function HotelTabs({ hotelId }: { hotelId: string }) {
   const base = `/dashboard/hotels/${hotelId}`;
   const tabs = [
     { href: base, label: "Profile", active: pathname === base },
+    { href: `${base}/bookings`, label: "Bookings", active: pathname.startsWith(`${base}/bookings`) },
     { href: `${base}/rooms`, label: "Rooms & rates", active: pathname.startsWith(`${base}/rooms`) },
     { href: `${base}/calendar`, label: "Calendar", active: pathname.startsWith(`${base}/calendar`) },
     { href: `${base}/photos`, label: "Photos", active: pathname.startsWith(`${base}/photos`) },
