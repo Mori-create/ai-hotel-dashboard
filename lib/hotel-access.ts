@@ -11,7 +11,7 @@ async function loadHotelAccess(hotelId: string) {
   const hotel = await db.hotel.findFirst({
     where: { id: hotelId, ...hotelAccessWhere(user) },
     select: {
-      id: true, name: true, slug: true, status: true, currency: true, ownerId: true,
+      id: true, name: true, slug: true, status: true, currency: true, timezone: true, ownerId: true,
       members: { where: { userId: user.id }, select: { role: true } },
     },
   });
@@ -40,4 +40,12 @@ export const getHotelAccess = cache(async (hotelId: string) => {
 export async function getHotelEditAccess(hotelId: string) {
   const access = await loadHotelAccess(hotelId);
   return access?.canEdit ? access : null;
+}
+
+/**
+ * For booking server actions: access for anyone who works at this hotel,
+ * including front desk staff (who can't change the listing), otherwise null.
+ */
+export async function getHotelDeskAccess(hotelId: string) {
+  return loadHotelAccess(hotelId);
 }

@@ -28,3 +28,22 @@ export async function expectHotels(page: Page, expected: string[]) {
     await expect(page.getByText(name, { exact: true })).toHaveCount(0);
   }
 }
+
+/** Creates a draft hotel through the form; returns its URL. */
+export async function createHotel(page: Page, name: string) {
+  await page.goto("/dashboard");
+  await page.getByRole("link", { name: "List a hotel" }).click();
+  await page.getByLabel("Hotel name").fill(name);
+  await page.getByLabel("Street address").fill("1 Test Street");
+  await page.getByLabel("City").fill("Sydney");
+  await page.getByLabel("Country code").fill("au");
+  await page.getByLabel("Time zone").selectOption("Australia/Sydney");
+  await page.getByLabel("Free Wi-Fi").check();
+  await page.getByRole("button", { name: "Create hotel" }).click();
+  // Lands on the (empty) rooms tab of the new draft hotel.
+  await expect(page).toHaveURL(/\/dashboard\/hotels\/[^/]+\/rooms$/);
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  // Other tests may have draft hotels on the (hidden, still mounted) dashboard.
+  await expect(page.getByText("Draft", { exact: true }).filter({ visible: true })).toBeVisible();
+  return page.url().replace(/\/rooms$/, "");
+}
